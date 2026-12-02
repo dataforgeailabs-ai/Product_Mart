@@ -11,8 +11,7 @@ export const GITHUB_REPO_URL =
 
 export const NAV_LINKS = [
   { label: 'Home', href: '#home' },
-  { label: 'About', href: '#about' },
-  { label: 'Features', href: '#features' },
+  { label: 'For Visitors', href: '#visiting-vattavada' },
   { label: 'How It Works', href: '#how-it-works' },
   { label: 'Contact', href: '#contact' },
 ];
@@ -23,23 +22,23 @@ export const FEATURES = [
     icon: 'ShoppingBag',
     title: 'Product Marketplace',
     description:
-      'Browse the full catalogue of hotel supplies. View product details, pricing and descriptions. Add items to your cart and manage quantities with ease.',
-    highlights: ['Browse hotel supplies', 'Product details & pricing', 'Cart management'],
+      'Discover available groceries and everyday essentials from participating shops in and around Vattavada.',
+    highlights: ['Browse available products', 'Explore participating shops', 'Manage your cart'],
   },
   {
     id: 'food',
     icon: 'UtensilsCrossed',
     title: 'Food Ordering',
     description:
-      'Explore food items from participating restaurant partners. Browse by food category, check availability, and place food orders directly through the platform.',
-    highlights: ['Browse food items', 'Food categories', 'Restaurant availability'],
+      'Explore available food from participating businesses, check what is listed, and place orders through the app.',
+    highlights: ['Browse available food', 'Check listed products', 'Order through the app'],
   },
   {
     id: 'cart',
     icon: 'CreditCard',
     title: 'Unified Cart & Checkout',
     description:
-      'Add both supplies and food to a single cart. Complete checkout through one unified flow with secure online payment powered by Razorpay.',
+      'Add available products to your cart and follow the checkout options presented in the app.',
     highlights: ['Unified cart', 'Seamless checkout', 'Razorpay payments'],
   },
   {
@@ -55,7 +54,7 @@ export const FEATURES = [
     icon: 'ClipboardList',
     title: 'Order Management',
     description:
-      'Track and manage all orders in real time. View detailed order information and support end-to-end delivery operations from placement to completion.',
+      'Review your order details and status in the app after placing an order.',
     highlights: ['Order tracking', 'Order details', 'Delivery support'],
   },
   {
@@ -63,7 +62,7 @@ export const FEATURES = [
     icon: 'Users',
     title: 'Role-Based Dashboards',
     description:
-      'Purpose-built dashboards for every stakeholder — Super Admin, Admin, Hotel/Resort, Restaurant Partner, and Delivery Personnel — each with the right tools.',
+      'The MistyGo app connects visitors with products listed by participating businesses.',
     highlights: ['Super Admin & Admin', 'Hotel / Resort', 'Restaurant & Delivery'],
   },
 ];
@@ -72,64 +71,64 @@ export const HOW_IT_WORKS = [
   {
     step: 1,
     icon: 'Download',
-    title: 'Download MistyGo',
-    description: 'Download and install the MistyGo Android app on your device.',
+    title: 'Get the App',
+    description: 'Download and install the MistyGo Android app for your visit.',
   },
   {
     step: 2,
     icon: 'UserPlus',
-    title: 'Register & Sign In',
-    description: 'Register your hotel or restaurant and sign in to your personalised dashboard.',
+    title: 'Open MistyGo',
+    description: 'Open the app and explore the shopping options available to you.',
   },
   {
     step: 3,
     icon: 'Search',
-    title: 'Browse & Explore',
-    description: 'Browse hotel supplies and restaurant food items. Explore categories and product details.',
+    title: 'Browse Products',
+    description: 'Discover groceries, food and essentials listed by participating businesses.',
   },
   {
     step: 4,
     icon: 'PackageCheck',
-    title: 'Order & Manage',
-    description: 'Place orders, pay securely via Razorpay, and track deliveries in real time.',
+    title: 'Place an Order',
+    description: 'Choose available products and follow the order instructions shown in the app.',
   },
 ];
 
 export const USER_TYPES = [
   {
-    icon: 'Hotel',
-    title: 'Hotels & Resorts',
+    icon: 'Luggage',
+    title: 'Tourists & Travellers',
     color: 'bg-red-50 border-red-100',
     iconColor: 'text-brand-primary',
     description:
-      'Streamline your supply procurement and food ordering. Register your property, browse the full supply catalogue, place orders and track deliveries — all from one app.',
-    benefits: ['Easy supply procurement', 'Food ordering for guests', 'Order history & tracking'],
+      'Visiting Vattavada and need groceries, food or everyday essentials? Explore products listed by participating nearby businesses.',
+    benefits: ['Browse available products', 'Order everyday essentials', 'Spend more time exploring'],
   },
   {
     icon: 'ChefHat',
-    title: 'Restaurant Partners',
+    title: 'Families on Holiday',
     color: 'bg-orange-50 border-orange-100',
     iconColor: 'text-orange-600',
     description:
-      'Join MistyGo as a food partner. Manage your menu, control food availability, update item images, and receive food orders from hotels and other businesses.',
-    benefits: ['Easy partner onboarding', 'Menu & availability control', 'Direct order fulfilment'],
+      'Make your cottage, homestay or resort stay more convenient by finding everyday shopping options in one app.',
+    benefits: ['Useful for a family stay', 'Find listed nearby products', 'Convenient mobile browsing'],
   },
   {
     icon: 'Building2',
-    title: 'Hospitality Businesses',
+    title: 'Cottage & Resort Guests',
     color: 'bg-purple-50 border-purple-100',
     iconColor: 'text-purple-600',
     description:
-      'Any hospitality-focused business can connect to the MistyGo platform. Access a unified marketplace for supplies and food, backed by a robust admin infrastructure.',
-    benefits: ['Unified platform access', 'Admin & super-admin controls', 'Scalable for any size'],
+      'Whether you are at a resort, cottage or holiday property, browse available products without first searching unfamiliar shops.',
+    benefits: ['For different kinds of stays', 'Browse before you shop', 'Discover participating businesses'],
   },
   {
-    icon: 'Bike',
-    title: 'Delivery Personnel',
+    icon: 'Store',
+    title: 'Participating Businesses',
     color: 'bg-green-50 border-green-100',
     iconColor: 'text-green-600',
     description:
-      'Manage your deliveries from a dedicated dashboard. View assigned orders, access delivery details and update order statuses on the go.',
-    benefits: ['Dedicated delivery dashboard', 'Order details & routing', 'Status updates'],
+      'Local shops and food businesses can list available products for tourists using MistyGo.',
+    benefits: ['Reach visiting customers', 'Show available products', 'Support local discovery'],
   },
 ];

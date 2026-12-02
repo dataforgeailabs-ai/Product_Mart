@@ -8,6 +8,7 @@ import AppPreview from './components/AppPreview';
 import DownloadSection from './components/Download';
 import Contact from './components/Contact';
 import Footer from './components/Footer';
+import TouristGuide from './components/TouristGuide';
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
       <main>
         <Hero />
         <About />
+        <TouristGuide />
         <Features />
         <HowItWorks />
         <WhoCanUse />

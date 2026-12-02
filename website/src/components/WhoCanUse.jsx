@@ -1,7 +1,7 @@
-import { Hotel, ChefHat, Building2, Bike, CheckCircle2 } from 'lucide-react';
+import { Store, CheckCircle2, Luggage } from 'lucide-react';
 import { USER_TYPES } from '../constants';
 
-const iconMap = { Hotel, ChefHat, Building2, Bike };
+const iconMap = { Store, Luggage };
 
 export default function WhoCanUse() {
   return (
@@ -15,7 +15,7 @@ export default function WhoCanUse() {
         <div className="text-center max-w-2xl mx-auto mb-16">
           <div className="inline-block px-4 py-1.5 bg-red-50 rounded-full mb-4">
             <span className="text-xs font-semibold text-[#C41E34] uppercase tracking-wider">
-              Built For Everyone
+              Made for your Vattavada trip
             </span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 mb-4">
@@ -32,8 +32,7 @@ export default function WhoCanUse() {
             </span>
           </h2>
           <p className="text-gray-500 leading-relaxed">
-            MistyGo serves every stakeholder in the hospitality ecosystem with purpose-built
-            tools and dashboards.
+            MistyGo is designed first for tourists visiting Vattavada, with participating local businesses helping make everyday shopping more convenient.
           </p>
         </div>
 

@@ -52,8 +52,7 @@ export default function Features() {
             </span>
           </h2>
           <p className="text-gray-500 leading-relaxed">
-            MistyGo is a complete hospitality platform with features for every stakeholder —
-            from hotel managers to restaurant partners and delivery teams.
+            Discover available groceries, food and everyday essentials from participating businesses in and around Vattavada using the MistyGo mobile app.
           </p>
         </div>
 

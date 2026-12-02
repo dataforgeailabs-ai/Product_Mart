@@ -42,7 +42,7 @@ export default function Hero() {
 
             {/* Heading */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 leading-tight mb-6">
-              Everything Your{' '}
+              Explore Vattavada.{' '}
               <span
                 className="gradient-text"
                 style={{
@@ -52,15 +52,13 @@ export default function Hero() {
                   backgroundClip: 'text',
                 }}
               >
-                Hospitality Business
+                We&apos;ll Bring What You Need.
               </span>{' '}
-              Needs, In One Platform.
             </h1>
 
             {/* Subtext */}
             <p className="text-lg text-gray-500 leading-relaxed mb-8 max-w-xl mx-auto lg:mx-0">
-              Discover MistyGo – a smarter way for hotels, resorts and restaurants to manage
-              supplies, food ordering and deliveries.
+              Your Stay in Vattavada, Made Easier. Discover and order available groceries, food and everyday essentials from participating nearby businesses through the MistyGo mobile app.
             </p>
 
             {/* CTA Buttons */}
@@ -101,7 +99,7 @@ export default function Hero() {
                 <svg viewBox="0 0 24 24" className="w-5 h-5 text-green-500 fill-current">
                   <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
                 </svg>
-                Secure Payments
+                For Your Vattavada Stay
               </div>
             </div>
           </div>
@@ -160,7 +158,7 @@ function PhoneMockup() {
             <div className="bg-[#C41E34] px-4 py-3 flex items-center justify-between">
               <img
                 src="/brand/logo-horizontal-white.png"
-                alt="MistyGo"
+                alt="MistyGo app showing groceries and essentials for visitors to Vattavada"
                 className="h-5 w-auto"
               />
               <div className="w-6 h-6 bg-white/20 rounded-full" />
@@ -186,9 +184,9 @@ function PhoneMockup() {
 
               {/* Product cards */}
               {[
-                { name: 'Hotel Linen Set', price: '₹1,200', emoji: '🛏️' },
-                { name: 'Biryani (Full)', price: '₹350', emoji: '🍛' },
-                { name: 'Toiletry Kit', price: '₹480', emoji: '🧴' },
+                { name: 'Everyday groceries', price: 'Available nearby', emoji: '🛒' },
+                { name: 'Food & essentials', price: 'Browse in app', emoji: '🍲' },
+                { name: 'Local products', price: 'See availability', emoji: '🧺' },
               ].map((item) => (
                 <div
                   key={item.name}

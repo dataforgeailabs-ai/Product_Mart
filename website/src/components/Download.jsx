@@ -35,8 +35,7 @@ export default function DownloadSection() {
           </h2>
 
           <p className="text-gray-500 leading-relaxed mb-10 text-base">
-            Download the MistyGo Android application and experience a smarter way to manage
-            hospitality supplies and food ordering.
+            Download the MistyGo Android application to explore groceries, food and everyday essentials listed by participating businesses around Vattavada.
           </p>
 
           {/* Download card */}

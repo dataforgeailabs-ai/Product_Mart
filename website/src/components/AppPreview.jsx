@@ -35,7 +35,7 @@ export default function AppPreview() {
             See MistyGo in Action
           </h2>
           <p className="text-gray-400 leading-relaxed">
-            A clean, intuitive interface designed for hospitality professionals on the go.
+            Browse products and food listed by participating businesses for your Vattavada stay.
           </p>
         </div>
 

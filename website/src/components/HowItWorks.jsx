@@ -33,7 +33,7 @@ export default function HowItWorks() {
             </span>
           </h2>
           <p className="text-gray-500 leading-relaxed">
-            From download to your first order — getting started with MistyGo is quick and easy.
+            Find available products from participating businesses while you are visiting Vattavada.
           </p>
         </div>
 
@@ -76,9 +76,9 @@ export default function HowItWorks() {
             background: 'linear-gradient(135deg, #C41E34, #F0505F)',
           }}
         >
-          <h3 className="text-2xl font-bold text-white mb-3">Ready to get started?</h3>
+          <h3 className="text-2xl font-bold text-white mb-3">Explore Vattavada. We&apos;ll Bring What You Need.</h3>
           <p className="text-red-100 mb-6 text-sm">
-            Download MistyGo today and transform the way you manage your hospitality business.
+            Your Stay in Vattavada, Made Easier. Browse available products for your trip with MistyGo.
           </p>
           <a
             href="#download"

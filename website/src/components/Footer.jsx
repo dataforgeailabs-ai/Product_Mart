@@ -24,8 +24,7 @@ export default function Footer() {
               className="h-9 w-auto mb-4"
             />
             <p className="text-gray-400 text-sm leading-relaxed mb-5">
-              MistyGo is a hospitality-focused platform connecting hotels, resorts,
-              restaurants and delivery operations through one unified Android app.
+              Visiting Vattavada? MistyGo helps tourists discover available groceries, food and everyday essentials from participating nearby businesses.
             </p>
             {/* GitHub link */}
             <a
