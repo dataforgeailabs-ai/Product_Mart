@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mail, MessageSquare, Send } from 'lucide-react';
+import { Mail, MessageSquare, Phone, Send } from 'lucide-react';
 
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
@@ -16,7 +16,7 @@ export default function Contact() {
     const body = encodeURIComponent(
       `Name: ${form.name}\nEmail: ${form.email}\n\n${form.message}`
     );
-    window.location.href = `mailto:support@mistygo.app?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:mistygo213@gmail.com?subject=${subject}&body=${body}`;
     setSubmitted(true);
   };
 
@@ -46,7 +46,19 @@ export default function Contact() {
                 </div>
                 <div>
                   <p className="font-semibold text-gray-800 text-sm">Email</p>
-                  <p className="text-gray-500 text-sm">support@mistygo.app</p>
+                  <p className="text-gray-500 text-sm">mistygo213@gmail.com</p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="w-11 h-11 bg-red-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <Phone size={20} className="text-[#C41E34]" />
+                </div>
+                <div>
+                  <p className="font-semibold text-gray-800 text-sm">Phone</p>
+                  <a href="tel:9400096993" className="text-gray-500 text-sm hover:text-[#C41E34] transition-colors">
+                    9400096993
+                  </a>
                 </div>
               </div>
 
