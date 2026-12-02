@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mistygo.app/sitemap.xml
+Sitemap: https://mistygo.vercel.app/sitemap.xml
