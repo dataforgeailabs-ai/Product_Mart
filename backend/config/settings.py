@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'orders',
     'cart',
     'food',
+    'notifications',
 ]
 
 
@@ -184,3 +185,7 @@ SIMPLE_JWT = {
 # Razorpay Test Mode configuration
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+
+# Firebase Admin SDK configuration. ADC supports EC2 IAM role credentials.
+FIREBASE_CREDENTIALS_PATH = os.getenv("FIREBASE_CREDENTIALS_PATH", "")
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "mistygo-fa62b")

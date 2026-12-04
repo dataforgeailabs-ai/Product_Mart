@@ -2,6 +2,9 @@
 
 .env
 .env.*
+serviceAccountKey.json
+firebase-service-account.json
+*-firebase-adminsdk-*.json
 
 # Allow an example environment file
 

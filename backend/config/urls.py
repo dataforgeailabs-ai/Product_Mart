@@ -34,6 +34,9 @@ urlpatterns = [
     # Cart APIs
     path('api/cart/', include('cart.urls')),
 
+    # Device notification APIs
+    path('api/notifications/', include('notifications.urls')),
+
     # Food APIs
     path("api/food/", include("food.urls")),
 ]

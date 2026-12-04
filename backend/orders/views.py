@@ -37,6 +37,7 @@ from .serializers import (
 )
 
 from .permissions import IsOrderManager
+from notifications.order_events import schedule_notification
 
 
 logger = logging.getLogger(__name__)
@@ -445,6 +446,17 @@ class CheckoutView(APIView):
                         user,
                         "Product order created.",
                     )
+                    schedule_notification(
+                        event="product_order_created",
+                        title="New Product Order",
+                        body="A new product order is awaiting review.",
+                        data={
+                            "event": "product_order_created",
+                            "order_id": product_order.pk,
+                            "checkout_id": checkout.pk,
+                        },
+                        include_admins=True,
+                    )
 
                 # FOOD ORDERS
 
@@ -487,6 +499,18 @@ class CheckoutView(APIView):
                         food_order,
                         user,
                         f"Food order created for {seller.name}.",
+                    )
+                    schedule_notification(
+                        event="food_order_created",
+                        title="New Food Order",
+                        body="A new food order is awaiting review.",
+                        data={
+                            "event": "food_order_created",
+                            "order_id": food_order.pk,
+                            "checkout_id": checkout.pk,
+                        },
+                        include_admins=True,
+                        food_hotel_id=food_order.seller_hotel_id,
                     )
 
                 Payment.objects.create(
@@ -801,6 +825,21 @@ class OrderConfirmationView(APIView):
                     request.user,
                     "Order confirmed.",
                 )
+                is_food = order.order_type == Order.OrderType.FOOD
+                schedule_notification(
+                    event="order_confirmed",
+                    title="Food Order Accepted" if is_food else "Order Confirmed",
+                    body=(
+                        "Your food order has been accepted."
+                        if is_food else "Your order has been confirmed."
+                    ),
+                    data={
+                        "event": "order_confirmed",
+                        "order_id": order.pk,
+                        "checkout_id": order.checkout_id or "",
+                    },
+                    user_ids=(order.placed_by_id,),
+                )
 
             return Response(
                 {
@@ -881,6 +920,21 @@ class OrderRejectionView(APIView):
                     order,
                     request.user,
                     remarks,
+                )
+                is_food = order.order_type == Order.OrderType.FOOD
+                schedule_notification(
+                    event="order_rejected",
+                    title="Food Order Rejected" if is_food else "Order Rejected",
+                    body=(
+                        "Your food order has been rejected."
+                        if is_food else "Your order has been rejected."
+                    ),
+                    data={
+                        "event": "order_rejected",
+                        "order_id": order.pk,
+                        "checkout_id": order.checkout_id or "",
+                    },
+                    user_ids=(order.placed_by_id,),
                 )
 
                 refund_request = None
@@ -1377,6 +1431,24 @@ class CheckoutDeliveryStatusView(APIView):
                         "Checkout dispatched for delivery.",
                     )
 
+                eligible_order_ids = list(
+                    checkout.orders.exclude(
+                        status__in=[Order.Status.REJECTED, Order.Status.CANCELLED]
+                    ).values_list("pk", flat=True)
+                )
+                if eligible_order_ids:
+                    schedule_notification(
+                        event="checkout_dispatched",
+                        title="Order Out for Delivery",
+                        body="Your order is out for delivery.",
+                        data={
+                            "event": "checkout_dispatched",
+                            "checkout_id": checkout.pk,
+                            "order_ids": ",".join(map(str, eligible_order_ids)),
+                        },
+                        user_ids=(checkout.placed_by_id,),
+                    )
+
             elif new_status == Checkout.DeliveryStatus.DELIVERED:
 
                 if (
@@ -1460,6 +1532,24 @@ class CheckoutDeliveryStatusView(APIView):
                         order,
                         user,
                         "Order delivered.",
+                    )
+
+                eligible_order_ids = list(
+                    checkout.orders.exclude(
+                        status__in=[Order.Status.REJECTED, Order.Status.CANCELLED]
+                    ).values_list("pk", flat=True)
+                )
+                if eligible_order_ids:
+                    schedule_notification(
+                        event="checkout_delivered",
+                        title="Order Delivered",
+                        body="Your order has been delivered.",
+                        data={
+                            "event": "checkout_delivered",
+                            "checkout_id": checkout.pk,
+                            "order_ids": ",".join(map(str, eligible_order_ids)),
+                        },
+                        user_ids=(checkout.placed_by_id,),
                     )
 
             else:
@@ -1912,6 +2002,23 @@ class OrderCancellationView(APIView):
                     "Order cancelled.",
                 ),
             )
+            is_food = order.order_type == Order.OrderType.FOOD
+            schedule_notification(
+                event="order_cancelled",
+                title="Food Order Cancelled" if is_food else "Order Cancelled",
+                body=(
+                    "Your food order has been cancelled."
+                    if is_food else "Your order has been cancelled."
+                ),
+                data={
+                    "event": "order_cancelled",
+                    "order_id": order.pk,
+                    "checkout_id": order.checkout_id or "",
+                },
+                user_ids=(order.placed_by_id,),
+                include_admins=customer,
+                food_hotel_id=(order.seller_hotel_id if is_food else None),
+            )
 
             if checkout:
                 update_checkout_readiness(checkout, user)
@@ -2007,6 +2114,29 @@ class OrderStatusUpdateView(APIView):
                 order,
                 user,
                 request.data.get("remarks", ""),
+            )
+            if order.status == Order.Status.PACKED:
+                event = "order_packed"
+                title = "Order Packed"
+                body = "Your order has been packed."
+            elif order.status == Order.Status.PREPARING:
+                event = "food_order_preparing"
+                title = "Food Order Preparing"
+                body = "Your food order is being prepared."
+            else:
+                event = "food_order_ready"
+                title = "Food Order Ready"
+                body = "Your food order is ready."
+            schedule_notification(
+                event=event,
+                title=title,
+                body=body,
+                data={
+                    "event": event,
+                    "order_id": order.pk,
+                    "checkout_id": order.checkout_id or "",
+                },
+                user_ids=(order.placed_by_id,),
             )
 
             if order.checkout_id:
