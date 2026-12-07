@@ -17,9 +17,11 @@ from .views import (
     UPIPaymentVerificationView,
     RazorpayOrderCreateView,
     CheckoutReadyForDispatchView,
+    RazorpayWebhookView,
 )
 
 urlpatterns = [
+    path("razorpay/webhook/", RazorpayWebhookView.as_view(), name="razorpay-webhook"),
     # Orders
     path("", OrderListView.as_view(), name="order-list"),
     path("<int:pk>/", OrderDetailView.as_view(), name="order-detail"),

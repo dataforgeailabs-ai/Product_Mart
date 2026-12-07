@@ -1,5 +1,6 @@
 import uuid
 import logging
+import json
 from decimal import Decimal
 
 import razorpay
@@ -27,6 +28,7 @@ from .models import (
     OrderStatusHistory,
     Payment,
     RefundRequest,
+    RazorpayWebhookEvent,
 )
 
 from .serializers import (
@@ -40,6 +42,201 @@ from .permissions import IsOrderManager
 
 
 logger = logging.getLogger(__name__)
+
+
+def _sync_refund_totals(checkout, payment):
+    """Keep checkout and payment refund states aligned with completed refunds."""
+    completed = RefundRequest.objects.filter(
+        checkout=checkout, status=RefundRequest.Status.PROCESSED
+    )
+    refunded_total = sum((item.amount for item in completed), Decimal("0.00"))
+    if refunded_total >= checkout.total and refunded_total > 0:
+        checkout.payment_status = Checkout.PaymentStatus.REFUNDED
+        payment.status = Payment.Status.REFUNDED
+    elif refunded_total > 0:
+        checkout.payment_status = Checkout.PaymentStatus.PARTIALLY_REFUNDED
+        payment.status = Payment.Status.PARTIALLY_REFUNDED
+    else:
+        return
+    checkout.save(update_fields=["payment_status", "updated_at"])
+    payment.save(update_fields=["status", "updated_at"])
+
+
+class RazorpayWebhookView(APIView):
+    """Public, signature-authenticated Razorpay webhook receiver."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        signature = request.headers.get("X-Razorpay-Signature")
+        secret = getattr(settings, "RAZORPAY_WEBHOOK_SECRET", "")
+        if not signature or not secret:
+            return Response({"detail": "Invalid webhook signature."}, status=status.HTTP_400_BAD_REQUEST)
+        raw_body = request.body
+        try:
+            razorpay_client().utility.verify_webhook_signature(
+                raw_body.decode("utf-8"), signature, secret
+            )
+        except Exception:
+            logger.warning("Razorpay webhook signature verification failed")
+            return Response({"detail": "Invalid webhook signature."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            payload = json.loads(raw_body)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return Response({"detail": "Invalid webhook payload."}, status=status.HTTP_400_BAD_REQUEST)
+
+        event_id = request.headers.get("X-Razorpay-Event-Id") or payload.get("id")
+        event_type = payload.get("event", "")
+        if not event_id or not isinstance(event_type, str):
+            return Response({"detail": "Missing webhook event identifier."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            event, created = RazorpayWebhookEvent.objects.get_or_create(
+                event_id=event_id,
+                defaults={"event_type": event_type, "payload": payload},
+            )
+        except Exception:
+            logger.exception("Unable to persist Razorpay webhook event")
+            return Response({"detail": "Webhook processing failed."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        if not created and event.status == RazorpayWebhookEvent.Status.PROCESSED:
+            return Response({"status": "duplicate"}, status=status.HTTP_200_OK)
+
+        try:
+            with transaction.atomic():
+                event = RazorpayWebhookEvent.objects.select_for_update().get(pk=event.pk)
+                if event.status == RazorpayWebhookEvent.Status.PROCESSED:
+                    return Response({"status": "duplicate"}, status=status.HTTP_200_OK)
+                self._process(event_type, payload)
+                event.status = RazorpayWebhookEvent.Status.PROCESSED
+                event.processed_at = timezone.now()
+                event.error_message = ""
+                event.save(update_fields=["status", "processed_at", "error_message"])
+            return Response({"status": "processed"}, status=status.HTTP_200_OK)
+        except ValueError as exc:
+            self._mark_failed(event.pk, str(exc))
+            logger.warning("Razorpay webhook event %s rejected: %s", event_id, exc)
+            return Response({"detail": "Webhook transaction could not be applied."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except Exception:
+            self._mark_failed(event.pk, "Unexpected error while processing webhook event.")
+            logger.exception("Razorpay webhook event processing failed for event %s", event_id)
+            return Response({"detail": "Webhook processing failed."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    @staticmethod
+    def _mark_failed(event_pk, message):
+        RazorpayWebhookEvent.objects.filter(pk=event_pk).update(
+            status=RazorpayWebhookEvent.Status.FAILED,
+            error_message=message[:2000],
+        )
+
+    @staticmethod
+    def _process(event_type, payload):
+        if event_type not in {"payment.captured", "payment.failed", "refund.processed", "refund.failed"}:
+            return
+        try:
+            entity = payload["payload"]["payment"]["entity"] if event_type.startswith("payment.") else payload["payload"]["refund"]["entity"]
+        except (KeyError, TypeError):
+            raise ValueError("Webhook entity is missing or malformed.")
+
+        if event_type.startswith("payment."):
+            order_id = entity.get("order_id")
+            payment_id = entity.get("id")
+            if not order_id or not payment_id:
+                raise ValueError("Payment identifiers are missing.")
+            # Discover the parent checkout without locking, then lock in the
+            # same Checkout -> Payment order used by checkout/payment views.
+            payment_ref = Payment.objects.filter(
+                link_id=order_id, method=Payment.Method.UPI
+            ).first()
+            if payment_ref is None:
+                raise ValueError("No matching local payment was found.")
+            checkout = None
+            if payment_ref.checkout_id:
+                checkout = Checkout.objects.select_for_update().get(
+                    pk=payment_ref.checkout_id
+                )
+            payment = Payment.objects.select_for_update().get(pk=payment_ref.pk)
+            if payment is None:
+                raise ValueError("No matching local payment was found.")
+            if event_type == "payment.failed":
+                if payment.status != Payment.Status.PAID:
+                    # This model has no failed payment state. Preserve PENDING for safe retry.
+                    logger.info("Razorpay payment failed for local payment %s", payment.pk)
+                return
+            expected_paise = int(payment.amount * 100)
+            if entity.get("amount") != expected_paise:
+                raise ValueError("Payment amount mismatch.")
+            if entity.get("currency") != "INR":
+                raise ValueError("Payment currency mismatch.")
+            if entity.get("status") != "captured":
+                raise ValueError("Payment is not captured.")
+            # Validate the reported transaction before idempotent terminal-state
+            # handling, so malformed deliveries cannot be acknowledged as valid.
+            if payment.status in (
+                Payment.Status.PAID,
+                Payment.Status.PARTIALLY_REFUNDED,
+                Payment.Status.REFUNDED,
+            ):
+                if payment.payment_id != payment_id:
+                    raise ValueError("Payment ID does not match the recorded transaction.")
+                return
+            if payment.payment_id and payment.payment_id != payment_id:
+                raise ValueError("Payment ID does not match the recorded transaction.")
+            payment.payment_id = payment_id
+            payment.status = Payment.Status.PAID
+            payment.paid_at = timezone.now()
+            payment.save(update_fields=["payment_id", "status", "paid_at", "updated_at"])
+            if checkout:
+                checkout.payment_status = Checkout.PaymentStatus.PAID
+                checkout.save(update_fields=["payment_status", "updated_at"])
+                checkout.orders.exclude(status__in=[Order.Status.REJECTED, Order.Status.CANCELLED]).update(
+                    payment_status=Order.PaymentStatus.PAID, updated_at=timezone.now()
+                )
+            return
+
+        refund_id = entity.get("id")
+        if not refund_id:
+            raise ValueError("Refund identifier is missing.")
+        # Refund approval locks RefundRequest before Checkout and Payment;
+        # retain that order here to avoid a lock cycle with approval.
+        refund = RefundRequest.objects.select_for_update().filter(
+            razorpay_refund_id=refund_id
+        ).first()
+        if refund is None:
+            raise ValueError("No matching refund request was found.")
+        checkout = Checkout.objects.select_for_update().get(
+            pk=refund.checkout_id
+        )
+        payment = Payment.objects.select_for_update().get(
+            pk=refund.payment_id
+        )
+        if entity.get("payment_id") and entity["payment_id"] != payment.payment_id:
+            raise ValueError("Refund payment does not match the refund request.")
+        if entity.get("amount") is not None and entity["amount"] != int(refund.amount * 100):
+            raise ValueError("Refund amount mismatch.")
+        if event_type == "refund.processed":
+            if refund.status == RefundRequest.Status.PROCESSED:
+                return
+            if refund.status != RefundRequest.Status.PROCESSING:
+                raise ValueError("Refund is not in a processable state.")
+            refund.status = RefundRequest.Status.PROCESSED
+            refund.processed_at = refund.processed_at or timezone.now()
+            refund.save(update_fields=["status", "processed_at", "updated_at"])
+            _sync_refund_totals(checkout, payment)
+            if refund.amount >= refund.order.total:
+                refund.order.payment_status = Order.PaymentStatus.REFUNDED
+            else:
+                refund.order.payment_status = Order.PaymentStatus.PARTIALLY_REFUNDED
+            refund.order.save(update_fields=["payment_status", "updated_at"])
+        elif refund.status == RefundRequest.Status.FAILED:
+            return
+        elif refund.status != RefundRequest.Status.PROCESSING:
+            raise ValueError("Refund is not in a processable state.")
+        else:
+            refund.status = RefundRequest.Status.FAILED
+            refund.save(update_fields=["status", "updated_at"])
+
 
 
 def razorpay_client():

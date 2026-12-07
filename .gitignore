@@ -25,3 +25,6 @@ flutter_app/build/
 website/node_modules/
 website/dist/
 website/.vercel/
+
+#firebase
+backend/mistygo-fa62b-firebase-adminsdk-fbsvc-d66629b0e5.json
