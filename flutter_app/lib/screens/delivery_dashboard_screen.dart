@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart' show logoutAndOpenLogin;
+import '../repositories/notification_repository.dart';
+import '../widgets/notification_bell.dart';
 import '../services/order_service.dart';
 import 'delivery_orders_screen.dart';
 
 class DeliveryDashboardScreen extends StatefulWidget {
-  const DeliveryDashboardScreen({super.key});
+  const DeliveryDashboardScreen({super.key, this.notificationRepository});
+
+  final NotificationRepository? notificationRepository;
 
   @override
   State<DeliveryDashboardScreen> createState() =>
@@ -64,11 +68,7 @@ class _DeliveryDashboardScreenState extends State<DeliveryDashboardScreen> {
 
   void _openDeliveries() {
     Navigator.of(context)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => const DeliveryOrdersScreen(),
-          ),
-        )
+        .push(MaterialPageRoute(builder: (_) => const DeliveryOrdersScreen()))
         .then((_) => _loadDashboard());
   }
 
@@ -96,14 +96,11 @@ class _DeliveryDashboardScreenState extends State<DeliveryDashboardScreen> {
                   Text(
                     value.toString(),
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  Text(title, style: Theme.of(context).textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -124,6 +121,7 @@ class _DeliveryDashboardScreenState extends State<DeliveryDashboardScreen> {
             onPressed: _isLoading ? null : _loadDashboard,
             icon: const Icon(Icons.refresh),
           ),
+          NotificationBell(repository: widget.notificationRepository),
           IconButton(
             tooltip: 'Logout',
             onPressed: () => _logout(context),
@@ -185,9 +183,7 @@ class _DeliveryDashboardScreenState extends State<DeliveryDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Could not load delivery statistics.',
-                      ),
+                      const Text('Could not load delivery statistics.'),
                       const SizedBox(height: 8),
                       Text(
                         _error!,

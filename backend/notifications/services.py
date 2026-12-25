@@ -30,7 +30,6 @@ def get_firebase_app():
                     credential = credentials.Certificate(credential_path)
                 else:
                     credential = credentials.ApplicationDefault()
-
                 return firebase_admin.initialize_app(
                     credential,
                     {"projectId": getattr(settings, "FIREBASE_PROJECT_ID", "mistygo-fa62b")},
@@ -54,9 +53,6 @@ def _send_one(token, title, body, data=None):
 def _is_invalid_token_error(exc):
     from firebase_admin import exceptions, messaging
 
-    # UnregisteredError is the definitive expired/unregistered-token response.
-    # InvalidArgumentError lives in firebase_admin.exceptions; only classify it
-    # as a token error when the SDK's messaging error code identifies that cause.
     if isinstance(exc, messaging.UnregisteredError):
         return True
     return (
@@ -75,22 +71,16 @@ def send_to_device(device, title, body, data=None):
             invalid_token = _is_invalid_token_error(exc)
         except Exception:
             invalid_token = False
-
         if invalid_token:
             device.is_active = False
             device.save(update_fields=["is_active", "updated_at"])
             logger.info("Deactivated an invalid FCM device token (device_id=%s)", device.pk)
         else:
-            logger.warning(
-                "FCM send failed (device_id=%s, error_type=%s)",
-                device.pk,
-                type(exc).__name__,
-            )
+            logger.warning("FCM send failed (device_id=%s, error_type=%s)", device.pk, type(exc).__name__)
         return False
 
 
 def send_to_devices(devices, title, body, data=None):
-    """Send to multiple device records and return aggregate delivery counts."""
     sent = failed = 0
     for device in devices:
         if send_to_device(device, title, body, data):
@@ -101,10 +91,16 @@ def send_to_devices(devices, title, body, data=None):
 
 
 def send_to_user(user, title, body, data=None):
-    """Send to every active device registered to a user."""
-    return send_to_devices(
-        user.device_tokens.filter(is_active=True).iterator(),
-        title,
-        body,
-        data,
-    )
+    return send_to_devices(user.device_tokens.filter(is_active=True).iterator(), title, body, data)
+
+
+def send_to_users(users, title, body, data=None):
+    """Send once per active device across users, skipping duplicate token hashes."""
+    seen = set()
+    devices = []
+    for device in (user.device_tokens.filter(is_active=True) for user in users):
+        for item in device.iterator():
+            if item.token_hash not in seen:
+                seen.add(item.token_hash)
+                devices.append(item)
+    return send_to_devices(devices, title, body, data)

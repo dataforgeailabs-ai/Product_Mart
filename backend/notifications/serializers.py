@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import DeviceToken
+from .models import DeviceToken, UserNotification
 
 
 class DeviceRegistrationSerializer(serializers.ModelSerializer):
@@ -18,3 +18,33 @@ class DeviceRegistrationSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("A non-empty FCM token is required.")
         return value
+
+
+class UserNotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserNotification
+        fields = (
+            "id",
+            "event",
+            "category",
+            "title",
+            "body",
+            "data",
+            "read_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class StrictPositiveIntegerField(serializers.IntegerField):
+    def to_internal_value(self, data):
+        if isinstance(data, bool) or not isinstance(data, int):
+            raise serializers.ValidationError("Each ID must be an integer.")
+        return super().to_internal_value(data)
+
+
+class BulkNotificationDeleteSerializer(serializers.Serializer):
+    ids = serializers.ListField(
+        child=StrictPositiveIntegerField(min_value=1),
+        allow_empty=False,
+    )

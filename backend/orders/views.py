@@ -37,7 +37,11 @@ from .serializers import (
 )
 
 from .permissions import IsOrderManager
-from notifications.order_events import schedule_notification
+from notifications.order_events import (
+    schedule_customer_notification,
+    schedule_delivery_notification,
+    schedule_notification,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -456,6 +460,8 @@ class CheckoutView(APIView):
                             "checkout_id": checkout.pk,
                         },
                         include_admins=True,
+                        category="ORDERS",
+                        business_key=f"order:{product_order.pk}",
                     )
 
                 # FOOD ORDERS
@@ -510,7 +516,8 @@ class CheckoutView(APIView):
                             "checkout_id": checkout.pk,
                         },
                         include_admins=True,
-                        food_hotel_id=food_order.seller_hotel_id,
+                        category="ORDERS",
+                        business_key=f"order:{food_order.pk}",
                     )
 
                 Payment.objects.create(
@@ -826,19 +833,24 @@ class OrderConfirmationView(APIView):
                     "Order confirmed.",
                 )
                 is_food = order.order_type == Order.OrderType.FOOD
-                schedule_notification(
-                    event="order_confirmed",
+                schedule_customer_notification(
+                    event="ORDER_CONFIRMED",
+                    user_id=order.placed_by_id,
                     title="Food Order Accepted" if is_food else "Order Confirmed",
                     body=(
                         "Your food order has been accepted."
                         if is_food else "Your order has been confirmed."
                     ),
                     data={
-                        "event": "order_confirmed",
+                        "type": "ORDER_CONFIRMED",
+                        "event": "ORDER_CONFIRMED",
                         "order_id": order.pk,
+                        "order_no": order.order_no,
                         "checkout_id": order.checkout_id or "",
                     },
-                    user_ids=(order.placed_by_id,),
+                    allowed_roles=[User.Role.HOTEL],
+                    category="ORDERS",
+                    business_key=f"order:{order.pk}",
                 )
 
             return Response(
@@ -922,8 +934,9 @@ class OrderRejectionView(APIView):
                     remarks,
                 )
                 is_food = order.order_type == Order.OrderType.FOOD
-                schedule_notification(
+                schedule_customer_notification(
                     event="order_rejected",
+                    user_id=order.placed_by_id,
                     title="Food Order Rejected" if is_food else "Order Rejected",
                     body=(
                         "Your food order has been rejected."
@@ -934,7 +947,9 @@ class OrderRejectionView(APIView):
                         "order_id": order.pk,
                         "checkout_id": order.checkout_id or "",
                     },
-                    user_ids=(order.placed_by_id,),
+                    allowed_roles=[User.Role.HOTEL],
+                    category="ORDERS",
+                    business_key=f"order:{order.pk}",
                 )
 
                 refund_request = None
@@ -1325,7 +1340,9 @@ class CheckoutDeliveryAssignmentView(APIView):
         with transaction.atomic():
 
             checkout = get_object_or_404(
-                Checkout.objects.select_for_update(),
+                Checkout.objects.select_for_update().select_related(
+                    "assigned_delivery"
+                ),
                 pk=pk,
             )
 
@@ -1334,6 +1351,8 @@ class CheckoutDeliveryAssignmentView(APIView):
                     {"detail": "Checkout is not ready for delivery."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+            previous_delivery_user_id = checkout.assigned_delivery_id
 
             delivery_user = get_object_or_404(
                 User,
@@ -1348,6 +1367,50 @@ class CheckoutDeliveryAssignmentView(APIView):
                 "assigned_delivery",
                 "updated_at",
             ])
+
+            if previous_delivery_user_id != delivery_user.pk:
+                schedule_delivery_notification(
+                    event="DELIVERY_ASSIGNED",
+                    delivery_user_id=delivery_user.pk,
+                    title="New Delivery Assigned",
+                    body=(
+                        "You have been assigned a delivery. "
+                        f"Checkout: {checkout.checkout_no}."
+                    ),
+                    data={
+                        "type": "DELIVERY_ASSIGNED",
+                        "checkout_id": checkout.pk,
+                        "checkout_no": checkout.checkout_no,
+                    },
+                    category="DELIVERY",
+                    business_key=(
+                        f"checkout:{checkout.pk}:assignment:"
+                        f"delivery:{delivery_user.pk}:"
+                        f"at:{checkout.updated_at.isoformat()}"
+                    ),
+                )
+                schedule_customer_notification(
+                    event="DELIVERY_PERSON_ASSIGNED",
+                    user_id=checkout.placed_by_id,
+                    title="Delivery Person Assigned",
+                    body=(
+                        "Your delivery person has been assigned and will "
+                        "reach you shortly."
+                    ),
+                    data={
+                        "type": "DELIVERY_PERSON_ASSIGNED",
+                        "event": "DELIVERY_PERSON_ASSIGNED",
+                        "checkout_id": checkout.pk,
+                        "checkout_no": checkout.checkout_no,
+                    },
+                    allowed_roles=[User.Role.HOTEL],
+                    category="DELIVERY",
+                    business_key=(
+                        f"checkout:{checkout.pk}:assignment:"
+                        f"delivery:{delivery_user.pk}:"
+                        f"at:{checkout.updated_at.isoformat()}"
+                    ),
+                )
 
         return Response(
             {
@@ -1374,7 +1437,9 @@ class CheckoutDeliveryStatusView(APIView):
         with transaction.atomic():
 
             checkout = get_object_or_404(
-                Checkout.objects.select_for_update(),
+                Checkout.objects.select_for_update().select_related(
+                    "assigned_delivery"
+                ),
                 pk=pk,
             )
 
@@ -1419,6 +1484,14 @@ class CheckoutDeliveryStatusView(APIView):
                     updated_at=timezone.now(),
                 )
 
+                delivery = checkout.assigned_delivery
+                delivery_name = (
+                    (delivery.get_full_name() or "").strip()
+                    or delivery.username
+                    or "Not available"
+                )
+                delivery_phone = (delivery.phone or "").strip() or "Not available"
+
                 for order in checkout.orders.exclude(
                     status__in=[
                         Order.Status.REJECTED,
@@ -1430,23 +1503,28 @@ class CheckoutDeliveryStatusView(APIView):
                         user,
                         "Checkout dispatched for delivery.",
                     )
-
-                eligible_order_ids = list(
-                    checkout.orders.exclude(
-                        status__in=[Order.Status.REJECTED, Order.Status.CANCELLED]
-                    ).values_list("pk", flat=True)
-                )
-                if eligible_order_ids:
-                    schedule_notification(
-                        event="checkout_dispatched",
-                        title="Order Out for Delivery",
-                        body="Your order is out for delivery.",
+                    schedule_customer_notification(
+                        event="ORDER_OUT_FOR_DELIVERY",
+                        user_id=order.placed_by_id,
+                        title="Out for Delivery",
+                        body=(
+                            f"Your order {order.order_no} is out for delivery. "
+                            f"Delivery partner: {delivery_name}. "
+                            f"Contact: {delivery_phone}."
+                        ),
                         data={
-                            "event": "checkout_dispatched",
+                            "type": "ORDER_OUT_FOR_DELIVERY",
+                            "event": "ORDER_OUT_FOR_DELIVERY",
+                            "order_id": order.pk,
+                            "order_no": order.order_no,
                             "checkout_id": checkout.pk,
-                            "order_ids": ",".join(map(str, eligible_order_ids)),
+                            "checkout_no": checkout.checkout_no,
+                            "delivery_person_name": delivery_name,
+                            "delivery_person_phone": delivery_phone,
                         },
-                        user_ids=(checkout.placed_by_id,),
+                        allowed_roles=[User.Role.HOTEL],
+                        category="DELIVERY",
+                        business_key=f"checkout:{checkout.pk}:order:{order.pk}",
                     )
 
             elif new_status == Checkout.DeliveryStatus.DELIVERED:
@@ -1534,22 +1612,25 @@ class CheckoutDeliveryStatusView(APIView):
                         "Order delivered.",
                     )
 
-                eligible_order_ids = list(
-                    checkout.orders.exclude(
-                        status__in=[Order.Status.REJECTED, Order.Status.CANCELLED]
-                    ).values_list("pk", flat=True)
-                )
-                if eligible_order_ids:
-                    schedule_notification(
-                        event="checkout_delivered",
+                    schedule_customer_notification(
+                        event="ORDER_DELIVERED",
+                        user_id=order.placed_by_id,
                         title="Order Delivered",
-                        body="Your order has been delivered.",
+                        body=(
+                            f"Your order {order.order_no} has been "
+                            "successfully delivered."
+                        ),
                         data={
-                            "event": "checkout_delivered",
+                            "type": "ORDER_DELIVERED",
+                            "event": "ORDER_DELIVERED",
+                            "order_id": order.pk,
+                            "order_no": order.order_no,
                             "checkout_id": checkout.pk,
-                            "order_ids": ",".join(map(str, eligible_order_ids)),
+                            "checkout_no": checkout.checkout_no,
                         },
-                        user_ids=(checkout.placed_by_id,),
+                        allowed_roles=[User.Role.HOTEL],
+                        category="DELIVERY",
+                        business_key=f"checkout:{checkout.pk}:order:{order.pk}",
                     )
 
             else:
@@ -2003,8 +2084,9 @@ class OrderCancellationView(APIView):
                 ),
             )
             is_food = order.order_type == Order.OrderType.FOOD
-            schedule_notification(
+            schedule_customer_notification(
                 event="order_cancelled",
+                user_id=order.placed_by_id,
                 title="Food Order Cancelled" if is_food else "Order Cancelled",
                 body=(
                     "Your food order has been cancelled."
@@ -2015,9 +2097,9 @@ class OrderCancellationView(APIView):
                     "order_id": order.pk,
                     "checkout_id": order.checkout_id or "",
                 },
-                user_ids=(order.placed_by_id,),
-                include_admins=customer,
-                food_hotel_id=(order.seller_hotel_id if is_food else None),
+                allowed_roles=[User.Role.HOTEL],
+                category="ORDERS",
+                business_key=f"order:{order.pk}",
             )
 
             if checkout:
@@ -2115,29 +2197,49 @@ class OrderStatusUpdateView(APIView):
                 user,
                 request.data.get("remarks", ""),
             )
-            if order.status == Order.Status.PACKED:
-                event = "order_packed"
-                title = "Order Packed"
-                body = "Your order has been packed."
-            elif order.status == Order.Status.PREPARING:
-                event = "food_order_preparing"
-                title = "Food Order Preparing"
-                body = "Your food order is being prepared."
-            else:
-                event = "food_order_ready"
-                title = "Food Order Ready"
-                body = "Your food order is ready."
-            schedule_notification(
-                event=event,
-                title=title,
-                body=body,
-                data={
-                    "event": event,
-                    "order_id": order.pk,
-                    "checkout_id": order.checkout_id or "",
-                },
-                user_ids=(order.placed_by_id,),
-            )
+            if (
+                order.order_type == Order.OrderType.PRODUCT
+                and order.status == Order.Status.PACKED
+            ):
+                schedule_customer_notification(
+                    event="ORDER_PACKED",
+                    user_id=order.placed_by_id,
+                    title="Order Packed",
+                    body="Your order has been packed.",
+                    data={
+                        "type": "ORDER_PACKED",
+                        "event": "ORDER_PACKED",
+                        "order_id": order.pk,
+                        "order_no": order.order_no,
+                        "checkout_id": order.checkout_id or "",
+                    },
+                    allowed_roles=[User.Role.HOTEL],
+                    category="ORDERS",
+                    business_key=f"order:{order.pk}",
+                )
+            elif order.order_type == Order.OrderType.FOOD:
+                if order.status == Order.Status.PREPARING:
+                    event = "food_order_preparing"
+                    title = "Food Order Preparing"
+                    body = "Your food order is being prepared."
+                else:
+                    event = "food_order_ready"
+                    title = "Food Order Ready"
+                    body = "Your food order is ready."
+                schedule_customer_notification(
+                    event=event,
+                    user_id=order.placed_by_id,
+                    title=title,
+                    body=body,
+                    data={
+                        "event": event,
+                        "order_id": order.pk,
+                        "checkout_id": order.checkout_id or "",
+                    },
+                    allowed_roles=[User.Role.HOTEL],
+                    category="ORDERS",
+                    business_key=f"order:{order.pk}:status:{order.status}",
+                )
 
             if order.checkout_id:
                 checkout = Checkout.objects.select_for_update().get(

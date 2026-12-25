@@ -10,6 +10,7 @@ import 'screens/delivery_dashboard_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/hotel_registration_screen.dart';
 import 'widgets/brand_logo.dart';
+import 'services/notification_service.dart';
 
 export 'services/authenticated_http_client.dart' show secureStorage;
 
@@ -19,7 +20,9 @@ Future<void> logoutAndOpenLogin(
   BuildContext context, {
   bool tokensAlreadyCleared = false,
 }) async {
+  NotificationService.instance.clearAuthenticatedRole();
   if (!tokensAlreadyCleared) {
+    await NotificationService.instance.unregisterDevice();
     await secureStorage.delete(key: 'access_token');
     await secureStorage.delete(key: 'refresh_token');
   }
@@ -27,15 +30,15 @@ Future<void> logoutAndOpenLogin(
   if (!context.mounted) return;
 
   Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(
-      builder: (_) => const LoginScreen(),
-    ),
+    MaterialPageRoute(builder: (_) => const LoginScreen()),
     (route) => false,
   );
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  NotificationService.instance.setNavigatorKey(appNavigatorKey);
+  await NotificationService.instance.initialize();
   AuthenticatedHttpClient.sessionExpiredHandler = () async {
     final context = appNavigatorKey.currentContext;
     if (context != null) {
@@ -54,16 +57,21 @@ class MistyGoApp extends StatelessWidget {
       title: 'Misty Go Delivery',
       debugShowCheckedModeBanner: false,
       navigatorKey: appNavigatorKey,
+      builder: (context, child) {
+        NotificationService.instance.onNavigatorReady();
+        return child ?? const SizedBox.shrink();
+      },
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC41E34),
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: const Color(0xFFC41E34),
-          onPrimary: Colors.white,
-          secondary: const Color(0xFFF0505F),
-          surface: const Color(0xFFFFFBFB),
-        ),
+        colorScheme:
+            ColorScheme.fromSeed(
+              seedColor: const Color(0xFFC41E34),
+              brightness: Brightness.light,
+            ).copyWith(
+              primary: const Color(0xFFC41E34),
+              onPrimary: Colors.white,
+              secondary: const Color(0xFFF0505F),
+              surface: const Color(0xFFFFFBFB),
+            ),
         scaffoldBackgroundColor: const Color(0xFFFFFBFB),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFFC41E34),
@@ -127,9 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final loginResponse = await http.post(
         Uri.parse(ApiConfig.login),
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'username': _usernameController.text.trim(),
           'password': _passwordController.text,
@@ -141,19 +147,16 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         loginData = jsonDecode(loginResponse.body);
       } catch (_) {
-        throw Exception(
-          'The server returned an invalid login response.',
-        );
+        throw Exception('The server returned an invalid login response.');
       }
 
       if (loginData is! Map<String, dynamic>) {
-        throw Exception(
-          'Unexpected response from the server.',
-        );
+        throw Exception('Unexpected response from the server.');
       }
 
       if (loginResponse.statusCode != 200) {
-        final message = loginData['detail'] ??
+        final message =
+            loginData['detail'] ??
             loginData['non_field_errors']?.toString() ??
             'Login failed. Please check your credentials.';
 
@@ -167,20 +170,12 @@ class _LoginScreenState extends State<LoginScreen> {
           accessToken.isEmpty ||
           refreshToken == null ||
           refreshToken.isEmpty) {
-        throw Exception(
-          'The server did not return both JWT tokens.',
-        );
+        throw Exception('The server did not return both JWT tokens.');
       }
 
-      await secureStorage.write(
-        key: 'access_token',
-        value: accessToken,
-      );
+      await secureStorage.write(key: 'access_token', value: accessToken);
 
-      await secureStorage.write(
-        key: 'refresh_token',
-        value: refreshToken,
-      );
+      await secureStorage.write(key: 'refresh_token', value: refreshToken);
 
       // Verify the authenticated user's role using the backend.
       final profileResponse = await AuthenticatedHttpClient.instance.get(
@@ -201,16 +196,13 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
 
-      final dynamic profileData =
-          jsonDecode(profileResponse.body);
+      final dynamic profileData = jsonDecode(profileResponse.body);
 
       if (profileData is! Map<String, dynamic>) {
         await secureStorage.delete(key: 'access_token');
         await secureStorage.delete(key: 'refresh_token');
 
-        throw Exception(
-          'Invalid user profile returned by the server.',
-        );
+        throw Exception('Invalid user profile returned by the server.');
       }
 
       final role = profileData['role']?.toString();
@@ -220,9 +212,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await secureStorage.delete(key: 'access_token');
         await secureStorage.delete(key: 'refresh_token');
 
-        throw Exception(
-          'Your account is inactive. Please contact support.',
-        );
+        throw Exception('Your account is inactive. Please contact support.');
       }
 
       if (!mounted) return;
@@ -255,10 +245,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (!mounted) return;
 
+      await NotificationService.instance.registerDevice();
+      if (!mounted) return;
+      NotificationService.instance.setAuthenticatedRole(role.toString());
+
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (_) => destination,
-        ),
+        MaterialPageRoute(builder: (_) => destination),
         (route) => false,
       );
     } catch (e) {
@@ -269,10 +261,7 @@ class _LoginScreenState extends State<LoginScreen> {
           : e.toString();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) {
@@ -294,17 +283,13 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sign In'),
-      ),
+      appBar: AppBar(title: const Text('Sign In')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 400,
-              ),
+              constraints: const BoxConstraints(maxWidth: 400),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -318,12 +303,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Misty Go Delivery',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
 
                     const SizedBox(height: 32),
@@ -334,9 +315,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Username',
-                        prefixIcon: Icon(
-                          Icons.person_outline,
-                        ),
+                        prefixIcon: Icon(Icons.person_outline),
                         border: OutlineInputBorder(),
                       ),
                       validator: (value) {
@@ -357,9 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onFieldSubmitted: (_) => _login(),
                       decoration: InputDecoration(
                         labelText: 'Password',
-                        prefixIcon: const Icon(
-                          Icons.lock_outline,
-                        ),
+                        prefixIcon: const Icon(Icons.lock_outline),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
                           onPressed: () {

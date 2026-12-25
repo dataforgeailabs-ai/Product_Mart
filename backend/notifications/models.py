@@ -1,6 +1,7 @@
+import hashlib
+
 from django.conf import settings
 from django.db import models
-import hashlib
 
 
 class DeviceToken(models.Model):
@@ -10,18 +11,10 @@ class DeviceToken(models.Model):
         WEB = "WEB", "Web"
         OTHER = "OTHER", "Other"
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="device_tokens",
-    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="device_tokens")
     token = models.TextField()
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
-    platform = models.CharField(
-        max_length=10,
-        choices=Platform.choices,
-        default=Platform.ANDROID,
-    )
+    platform = models.CharField(max_length=10, choices=Platform.choices, default=Platform.ANDROID)
     device_name = models.CharField(max_length=150, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -43,3 +36,44 @@ class DeviceToken(models.Model):
 
     def __str__(self):
         return f"DeviceToken(user_id={self.user_id}, platform={self.platform})"
+
+
+class UserNotification(models.Model):
+    class Category(models.TextChoices):
+        ORDERS = "ORDERS", "Orders"
+        DELIVERY = "DELIVERY", "Delivery"
+        PRODUCTS = "PRODUCTS", "Products"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    event = models.CharField(max_length=100)
+    category = models.CharField(max_length=20, choices=Category.choices)
+    title = models.CharField(max_length=255)
+    body = models.TextField()
+    data = models.JSONField(default=dict)
+    read_at = models.DateTimeField(null=True, blank=True)
+    dedupe_key = models.CharField(max_length=249, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["recipient", "-created_at"],
+                name="notif_rec_created_idx",
+            ),
+            models.Index(
+                fields=["recipient", "read_at"],
+                name="notif_rec_read_idx",
+            ),
+            models.Index(
+                fields=["recipient", "category"],
+                name="notif_rec_cat_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event} notification for user {self.recipient_id}"

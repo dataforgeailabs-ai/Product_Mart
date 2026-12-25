@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart' show logoutAndOpenLogin;
+import '../repositories/notification_repository.dart';
+import '../widgets/notification_bell.dart';
 import 'admin_orders_screen.dart';
 import 'admin_products_screen.dart';
 import 'admin_categories_screen.dart';
@@ -10,7 +12,9 @@ import 'restaurant_food_management_screen.dart';
 import 'admin_restaurant_partner_requests_screen.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
-  const AdminDashboardScreen({super.key});
+  const AdminDashboardScreen({super.key, this.notificationRepository});
+
+  final NotificationRepository? notificationRepository;
 
   Future<void> _logout(BuildContext context) async {
     await logoutAndOpenLogin(context);
@@ -22,6 +26,7 @@ class AdminDashboardScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
         actions: [
+          NotificationBell(repository: notificationRepository),
           IconButton(
             tooltip: 'Logout',
             onPressed: () => _logout(context),
@@ -63,15 +68,11 @@ class AdminDashboardScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.receipt_long_outlined),
               title: const Text('Order Management'),
-              subtitle: const Text(
-                'View and manage orders from all hotels.',
-              ),
+              subtitle: const Text('View and manage orders from all hotels.'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AdminOrdersScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AdminOrdersScreen()),
                 );
               },
             ),
@@ -135,9 +136,7 @@ class AdminDashboardScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.category_outlined),
               title: const Text('Category Management'),
-              subtitle: const Text(
-                'Add, edit and delete product categories.',
-              ),
+              subtitle: const Text('Add, edit and delete product categories.'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(context).push(
@@ -159,9 +158,7 @@ class AdminDashboardScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AdminHotelsScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AdminHotelsScreen()),
                 );
               },
             ),
@@ -177,9 +174,7 @@ class AdminDashboardScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const AdminUsersScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
                 );
               },
             ),

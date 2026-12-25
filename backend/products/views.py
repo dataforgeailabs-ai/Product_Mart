@@ -4,10 +4,11 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
+from notifications.order_events import schedule_notification
+
 from .models import Product, ProductCategory, StockHistory
 from .serializers import ProductSerializer, ProductCategorySerializer
 from .permissions import CanManageProducts
-
 
 class ProductListView(generics.ListAPIView):
     queryset = Product.objects.filter(is_active=True)
@@ -26,6 +27,24 @@ class ProductCreateView(generics.CreateAPIView):
     serializer_class = ProductSerializer
     permission_classes = [IsAuthenticated, CanManageProducts]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            product = serializer.save()
+            schedule_notification(
+                event="PRODUCT_CREATED",
+                title="New Product Added",
+                body=(
+                    f"{product.name} has been added to the product catalogue."
+                ),
+                data={
+                    "type": "PRODUCT_CREATED",
+                    "product_id": product.pk,
+                },
+                include_admins=True,
+                category="PRODUCTS",
+                business_key=f"product:{product.pk}",
+            )
 
 
 class ProductUpdateView(generics.UpdateAPIView):

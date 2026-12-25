@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,21 +9,31 @@ import '../main.dart' show LoginScreen, logoutAndOpenLogin;
 import '../models/food_category.dart';
 import '../models/food_item.dart';
 import '../models/product.dart';
+import '../repositories/notification_repository.dart';
 import '../services/authenticated_http_client.dart';
 import '../services/food_service.dart';
+import '../services/notification_service.dart';
 import '../services/user_service.dart';
 import 'cart_screen.dart';
 import 'my_orders_screen.dart';
 import 'profile_screen.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/notification_bell.dart';
 import 'admin_dashboard_screen.dart';
 import 'delivery_dashboard_screen.dart';
 import 'restaurant_food_management_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final FoodService? foodService;
+  final UserService? userService;
+  final NotificationRepository? notificationRepository;
 
-  const HomeScreen({super.key, this.foodService});
+  const HomeScreen({
+    super.key,
+    this.foodService,
+    this.userService,
+    this.notificationRepository,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -72,8 +83,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _checkAuthentication();
   }
 
-  Map<String, String> _getHeaders() =>
-      const {'Content-Type': 'application/json'};
+  Map<String, String> _getHeaders() => const {
+    'Content-Type': 'application/json',
+  };
 
   Future<void> _loadCatalog() async {
     if (mounted) {
@@ -101,17 +113,13 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
 
-      final productData =
-          jsonDecode(responses[0].body) as List<dynamic>;
+      final productData = jsonDecode(responses[0].body) as List<dynamic>;
 
-      final categoryData =
-          jsonDecode(responses[1].body) as List<dynamic>;
+      final categoryData = jsonDecode(responses[1].body) as List<dynamic>;
 
       final products = productData
           .map(
-            (item) => Product.fromJson(
-              Map<String, dynamic>.from(item as Map),
-            ),
+            (item) => Product.fromJson(Map<String, dynamic>.from(item as Map)),
           )
           .where((product) => product.isActive)
           .toList();
@@ -170,14 +178,18 @@ class _HomeScreenState extends State<HomeScreen> {
       final categories = await _foodService.getFoodCategories();
       if (!mounted) return;
       setState(() {
-        _foodCategories = categories.where((category) => category.isActive).toList();
+        _foodCategories = categories
+            .where((category) => category.isActive)
+            .toList();
         _isFoodCategoriesLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _foodCategoriesErrorMessage =
-            e.toString().replaceFirst('Exception: ', '');
+        _foodCategoriesErrorMessage = e.toString().replaceFirst(
+          'Exception: ',
+          '',
+        );
         _isFoodCategoriesLoading = false;
       });
     }
@@ -189,9 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _checkAuthentication() async {
     try {
-      final token = await secureStorage.read(
-        key: 'access_token',
-      );
+      final token = await secureStorage.read(key: 'access_token');
 
       if (!mounted) return;
 
@@ -202,13 +212,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (_isLoggedIn) {
         try {
-          final user = await UserService().getCurrentUser();
+          final user = await (widget.userService ?? UserService())
+              .getCurrentUser();
           if (mounted) {
             setState(() {
               _currentUser = user;
             });
           }
+          final role = user['role']?.toString().trim();
+          const validRoles = {'SUPERADMIN', 'ADMIN', 'DELIVERY', 'HOTEL'};
+          if (role != null && role.isNotEmpty && validRoles.contains(role)) {
+            NotificationService.instance.setAuthenticatedRole(role);
+            unawaited(
+              NotificationService.instance.registerDevice().catchError((
+                Object error,
+              ) {
+                debugPrint('FCM device registration failed: $error');
+              }),
+            );
+          } else {
+            NotificationService.instance.clearAuthenticatedRole();
+          }
         } catch (_) {
+          NotificationService.instance.clearAuthenticatedRole();
           if (mounted) {
             setState(() {
               _currentUser = null;
@@ -219,6 +245,8 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (_) {
       if (!mounted) return;
+
+      NotificationService.instance.clearAuthenticatedRole();
 
       setState(() {
         _isLoggedIn = false;
@@ -281,9 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'HOTEL':
         final hotel = user['hotel'];
         final hotelType = hotel is Map ? hotel['hotel_type']?.toString() : null;
-        if (hotelType == 'FOOD_PARTNER' &&
-            hotel is Map &&
-            hotel['id'] is num) {
+        if (hotelType == 'FOOD_PARTNER' && hotel is Map && hotel['id'] is num) {
           dashboard = RestaurantFoodManagementScreen(
             hotelId: (hotel['id'] as num).toInt(),
           );
@@ -296,24 +322,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (dashboard == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No dashboard is available for this account.')),
+        const SnackBar(
+          content: Text('No dashboard is available for this account.'),
+        ),
       );
       return;
     }
 
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => dashboard!,
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => dashboard!));
   }
 
   Future<void> _openLogin() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const LoginScreen(),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
 
     if (mounted) {
       await _checkAuthentication();
@@ -345,13 +369,9 @@ class _HomeScreenState extends State<HomeScreen> {
         throw Exception('Unable to load cart.');
       }
 
-      final data =
-          jsonDecode(response.body) as Map<String, dynamic>;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
 
-      final totalItems = int.tryParse(
-            data['total_items'].toString(),
-          ) ??
-          0;
+      final totalItems = int.tryParse(data['total_items'].toString()) ?? 0;
 
       if (!mounted) return;
 
@@ -366,9 +386,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _handleAuthenticationExpired() async {
     if (!mounted) return;
 
+    NotificationService.instance.clearAuthenticatedRole();
+
     setState(() {
       _isLoggedIn = false;
       _cartItemCount = 0;
+      _currentUser = null;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -383,19 +406,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!canContinue || !mounted) return;
 
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const ProfileScreen(),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
   }
 
   Future<bool> _requireLogin() async {
     if (_isCheckingAuth) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please wait while we check your login.'),
-        ),
+        const SnackBar(content: Text('Please wait while we check your login.')),
       );
       return false;
     }
@@ -405,9 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Please sign in to continue.'),
-      ),
+      const SnackBar(content: Text('Please sign in to continue.')),
     );
 
     await _openLogin();
@@ -443,8 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final dynamic decoded = jsonDecode(response.body);
 
-      if (response.statusCode == 200 ||
-          response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         await _loadCartCount();
 
         if (!mounted) return;
@@ -452,32 +468,26 @@ class _HomeScreenState extends State<HomeScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${product.name} added to your cart.'),
-            action: SnackBarAction(
-              label: 'VIEW CART',
-              onPressed: _openCart,
-            ),
+            action: SnackBarAction(label: 'VIEW CART', onPressed: _openCart),
           ),
         );
       } else {
         final message = decoded is Map
-            ? (decoded['detail'] ?? 'Unable to add product.')
-                .toString()
+            ? (decoded['detail'] ?? 'Unable to add product.').toString()
             : 'Unable to add product.';
 
         if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to add product: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to add product: $e')));
     } finally {
       if (mounted) {
         setState(() {
@@ -498,10 +508,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final response = await AuthenticatedHttpClient.instance.post(
         Uri.parse('${ApiConfig.cart}add/'),
         headers: _getHeaders(),
-        body: jsonEncode({
-          'food_item_id': foodItem.id,
-          'quantity': 1,
-        }),
+        body: jsonEncode({'food_item_id': foodItem.id, 'quantity': 1}),
       );
 
       if (response.statusCode == 401) {
@@ -526,7 +533,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Unable to add food item: ${e.toString().replaceFirst('Exception: ', '')}'),
+          content: Text(
+            'Unable to add food item: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
         ),
       );
     } finally {
@@ -539,11 +548,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!canContinue || !mounted) return;
 
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const CartScreen(),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const CartScreen()));
 
     if (mounted) {
       await _loadCartCount();
@@ -555,11 +562,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!canContinue || !mounted) return;
 
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const MyOrdersScreen(),
-      ),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const MyOrdersScreen()));
   }
 
   List<Product> get _filteredProducts {
@@ -568,9 +573,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return _products
-        .where(
-          (product) => product.category == _selectedCategoryId,
-        )
+        .where((product) => product.category == _selectedCategoryId)
         .toList();
   }
 
@@ -586,94 +589,88 @@ class _HomeScreenState extends State<HomeScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-      appBar: AppBar(
-        title: const BrandLogo(white: true, height: 36),
-        bottom: const TabBar(
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
-          indicatorWeight: 3.5,
-          labelStyle: TextStyle(fontWeight: FontWeight.w600),
-          tabs: [
-            Tab(text: 'Products'),
-            Tab(text: 'Food Items'),
-          ],
-        ),
-        actions: [
-          if (_isCheckingAuth)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
+        appBar: AppBar(
+          title: const BrandLogo(white: true, height: 36),
+          bottom: const TabBar(
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: Colors.white,
+            indicatorWeight: 3.5,
+            labelStyle: TextStyle(fontWeight: FontWeight.w600),
+            tabs: [
+              Tab(text: 'Products'),
+              Tab(text: 'Food Items'),
+            ],
+          ),
+          actions: [
+            if (_isCheckingAuth)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
-              ),
-            )
-          else if (_isLoggedIn)
-            PopupMenuButton<String>(
-              tooltip: 'Account options',
-              icon: const Icon(Icons.account_circle_outlined),
-              onSelected: (value) {
-                if (value == 'profile') {
-                  _openProfile();
-                } else if (value == 'dashboard') {
-                  _openDashboard();
-                } else if (value == 'orders') {
-                  _openMyOrders();
-                } else if (value == 'logout') {
-                  _confirmLogout();
-                }
-              },
-              itemBuilder: (context) => [
-                if (_showDashboardMenuItem)
+              )
+            else if (_isLoggedIn) ...[
+              NotificationBell(repository: widget.notificationRepository),
+              PopupMenuButton<String>(
+                tooltip: 'Account options',
+                icon: const Icon(Icons.account_circle_outlined),
+                onSelected: (value) {
+                  if (value == 'profile') {
+                    _openProfile();
+                  } else if (value == 'dashboard') {
+                    _openDashboard();
+                  } else if (value == 'orders') {
+                    _openMyOrders();
+                  } else if (value == 'logout') {
+                    _confirmLogout();
+                  }
+                },
+                itemBuilder: (context) => [
+                  if (_showDashboardMenuItem)
+                    const PopupMenuItem<String>(
+                      value: 'dashboard',
+                      child: ListTile(
+                        leading: Icon(Icons.dashboard_outlined),
+                        title: Text('My Dashboard'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
                   const PopupMenuItem<String>(
-                    value: 'dashboard',
+                    value: 'profile',
                     child: ListTile(
-                      leading: Icon(Icons.dashboard_outlined),
-                      title: Text('My Dashboard'),
+                      leading: Icon(Icons.person_outline),
+                      title: Text('My Profile'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
-                const PopupMenuItem<String>(
-                  value: 'profile',
-                  child: ListTile(
-                    leading: Icon(Icons.person_outline),
-                    title: Text('My Profile'),
-                    contentPadding: EdgeInsets.zero,
+                  const PopupMenuItem<String>(
+                    value: 'orders',
+                    child: ListTile(
+                      leading: Icon(Icons.receipt_long_outlined),
+                      title: Text('My Orders'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'orders',
-                  child: ListTile(
-                    leading: Icon(Icons.receipt_long_outlined),
-                    title: Text('My Orders'),
-                    contentPadding: EdgeInsets.zero,
+                  const PopupMenuItem<String>(
+                    value: 'logout',
+                    child: ListTile(
+                      leading: Icon(Icons.logout),
+                      title: Text('Logout'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'logout',
-                  child: ListTile(
-                    leading: Icon(Icons.logout),
-                    title: Text('Logout'),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ],
-            )
-          else
-            TextButton.icon(
+                ],
+              ),
+            ] else
+              TextButton.icon(
                 onPressed: _openLogin,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(
-                  Icons.login,
-                  color: Colors.white,
-                ),
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                icon: const Icon(Icons.login, color: Colors.white),
                 label: const Text(
                   'Login',
                   style: TextStyle(
@@ -682,166 +679,138 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-          IconButton(
-            tooltip: 'Shopping cart',
-            onPressed: _openCart,
-            icon: Badge(
-              label: Text('$_cartItemCount'),
-              isLabelVisible: _isLoggedIn && _cartItemCount > 0,
-              child: const Icon(Icons.shopping_cart_outlined),
+            IconButton(
+              tooltip: 'Shopping cart',
+              onPressed: _openCart,
+              icon: Badge(
+                label: Text('$_cartItemCount'),
+                isLabelVisible: _isLoggedIn && _cartItemCount > 0,
+                child: const Icon(Icons.shopping_cart_outlined),
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Refresh catalog',
-            onPressed: () {
-              _loadCatalog();
-              _refreshFoodCatalog();
-            },
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: TabBarView(
-        children: [
-        _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _errorMessage != null
-              ? _buildError()
-              : RefreshIndicator(
-                  onRefresh: _loadCatalog,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            16,
-                            20,
-                            16,
-                            8,
-                          ),
-                          child: Text(
-                            'Browse Categories',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
+            IconButton(
+              tooltip: 'Refresh catalog',
+              onPressed: () {
+                _loadCatalog();
+                _refreshFoodCatalog();
+              },
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: TabBarView(
+          children: [
+            _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _errorMessage != null
+                ? _buildError()
+                : RefreshIndicator(
+                    onRefresh: _loadCatalog,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                            child: Text(
+                              'Browse Categories',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 54,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                            ),
-                            children: [
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                child: ChoiceChip(
-                                  label: const Text('All Products'),
-                                  selected:
-                                      _selectedCategoryId == null,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _selectedCategoryId = null;
-                                    });
-                                  },
-                                ),
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: 54,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
                               ),
-                              ..._categories.map((category) {
-                                final id = category['id'] as int;
-
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
                                     horizontal: 4,
                                   ),
                                   child: ChoiceChip(
-                                    label: Text(
-                                      category['name']?.toString() ??
-                                          'Category',
-                                    ),
-                                    selected:
-                                        _selectedCategoryId == id,
+                                    label: const Text('All Products'),
+                                    selected: _selectedCategoryId == null,
                                     onSelected: (_) {
                                       setState(() {
-                                        _selectedCategoryId = id;
+                                        _selectedCategoryId = null;
                                       });
                                     },
                                   ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            16,
-                            20,
-                            16,
-                            12,
-                          ),
-                          child: Text(
-                            'Products (${_filteredProducts.length})',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
                                 ),
+                                ..._categories.map((category) {
+                                  final id = category['id'] as int;
+
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        category['name']?.toString() ??
+                                            'Category',
+                                      ),
+                                      selected: _selectedCategoryId == id,
+                                      onSelected: (_) {
+                                        setState(() {
+                                          _selectedCategoryId = id;
+                                        });
+                                      },
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      if (_filteredProducts.isEmpty)
-                        const SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: Text('No products available.'),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            24,
-                          ),
-                          sliver: SliverGrid(
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.62,
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                            child: Text(
+                              'Products (${_filteredProducts.length})',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
                             ),
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                final product =
-                                    _filteredProducts[index];
+                          ),
+                        ),
+                        if (_filteredProducts.isEmpty)
+                          const SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text('No products available.'),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 0.62,
+                                  ),
+                              delegate: SliverChildBuilderDelegate((
+                                context,
+                                index,
+                              ) {
+                                final product = _filteredProducts[index];
 
                                 return _buildProductCard(product);
-                              },
-                              childCount: _filteredProducts.length,
+                              }, childCount: _filteredProducts.length),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-        _buildFoodTab(),
-        ],
-      ),
+            _buildFoodTab(),
+          ],
+        ),
       ),
     );
   }
@@ -865,9 +834,9 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'Browse Food Categories',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
           const SizedBox(height: 8),
@@ -921,16 +890,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   )
                 else
-                  ..._foodCategories.map((category) => Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: ChoiceChip(
-                          label: Text(category.name),
-                          selected: _selectedFoodCategoryId == category.id,
-                          onSelected: (_) => setState(() {
-                            _selectedFoodCategoryId = category.id;
-                          }),
-                        ),
-                      )),
+                  ..._foodCategories.map(
+                    (category) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        label: Text(category.name),
+                        selected: _selectedFoodCategoryId == category.id,
+                        onSelected: (_) => setState(() {
+                          _selectedFoodCategoryId = category.id;
+                        }),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -951,7 +922,11 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_outlined, size: 48, color: Colors.grey),
+              const Icon(
+                Icons.cloud_off_outlined,
+                size: 48,
+                color: Colors.grey,
+              ),
               const SizedBox(height: 12),
               const Text('Unable to load food items.'),
               const SizedBox(height: 8),
@@ -1020,7 +995,10 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: SizedBox(width: double.infinity, child: _buildCatalogImage(item.image)),
+            child: SizedBox(
+              width: double.infinity,
+              child: _buildCatalogImage(item.image),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(10),
@@ -1031,12 +1009,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   item.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Icon(Icons.storefront_outlined, size: 14, color: Colors.grey.shade700),
+                    Icon(
+                      Icons.storefront_outlined,
+                      size: 14,
+                      color: Colors.grey.shade700,
+                    ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
@@ -1174,8 +1159,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildProductCard(Product product) {
-    final canAddToCart =
-        product.stockQuantity >= product.minimumOrderQuantity;
+    final canAddToCart = product.stockQuantity >= product.minimumOrderQuantity;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -1273,10 +1257,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 4),
                 Text(
                   product.categoryName,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -1285,14 +1266,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: canAddToCart && !_isAddingToCart
                         ? () => _addToCart(product)
                         : null,
-                    icon: const Icon(
-                      Icons.add_shopping_cart,
-                      size: 18,
-                    ),
-                    label: const Text(
-                      'Add to Cart',
-                      maxLines: 1,
-                    ),
+                    icon: const Icon(Icons.add_shopping_cart, size: 18),
+                    label: const Text('Add to Cart', maxLines: 1),
                   ),
                 ),
               ],
@@ -1310,24 +1285,14 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.cloud_off_outlined,
-              size: 48,
-              color: Colors.grey,
-            ),
+            const Icon(Icons.cloud_off_outlined, size: 48, color: Colors.grey),
             const SizedBox(height: 12),
             const Text(
               'Unable to load the catalog.',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-            ),
+            Text(_errorMessage!, textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _loadCatalog,

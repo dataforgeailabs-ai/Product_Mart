@@ -3,6 +3,7 @@ Django settings for config project.
 """
 
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
@@ -105,6 +106,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # Database configuration
+_mysql_init_command = "SET sql_mode='STRICT_TRANS_TABLES'"
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    _mysql_init_command = (
+        "SET SESSION default_storage_engine=InnoDB, "
+        "sql_mode='STRICT_TRANS_TABLES'"
+    )
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
@@ -115,7 +123,7 @@ DATABASES = {
         'PORT': os.getenv('DB_PORT', '3306'),
         'OPTIONS': {
             'charset': 'utf8mb4',
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+            'init_command': _mysql_init_command,
         },
     }
 }
@@ -185,6 +193,7 @@ SIMPLE_JWT = {
 # Razorpay Test Mode configuration
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
 
 # Firebase Admin SDK configuration. ADC supports EC2 IAM role credentials.
 FIREBASE_CREDENTIALS_PATH = os.getenv("FIREBASE_CREDENTIALS_PATH", "")
