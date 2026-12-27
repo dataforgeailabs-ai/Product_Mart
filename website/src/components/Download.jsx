@@ -73,9 +73,7 @@ export default function DownloadSection() {
                     Requires internet
                   </span>
                 </div>
-                <p className="text-xs text-gray-400 mt-1">
-                  Released: {APK_RELEASE_DATE} · Beta build for testing
-                </p>
+                <p className="text-xs text-gray-400 mt-1">Released: {APK_RELEASE_DATE} | ARM64 production release</p>
               </div>
 
               {/* Download button */}
@@ -93,9 +91,7 @@ export default function DownloadSection() {
 
           {/* Install instructions */}
           <div className="bg-amber-50 border border-amber-100 rounded-2xl p-5 text-left">
-            <h4 className="font-semibold text-amber-800 mb-3 text-sm">
-              📱 How to install the APK on Android
-            </h4>
+            <h4 className="font-semibold text-amber-800 mb-3 text-sm">How to install the APK on Android</h4>
             <ol className="space-y-1.5 text-sm text-amber-700 list-decimal list-inside">
               <li>Download the APK file to your Android device.</li>
               <li>Open your device Settings and enable "Install from Unknown Sources".</li>
@@ -103,7 +99,7 @@ export default function DownloadSection() {
               <li>Launch MistyGo and sign in with your credentials.</li>
             </ol>
             <p className="text-xs text-amber-500 mt-3">
-              Note: This is a beta build. Internet connectivity is required.
+              Note: Internet connectivity is required to use MistyGo.
             </p>
           </div>
         </div>

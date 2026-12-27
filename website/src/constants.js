@@ -1,10 +1,10 @@
-// APK download URL — update this single constant for new releases
+// APK download URL - update this single constant for new releases
 export const APK_DOWNLOAD_URL =
-  'https://github.com/dataforgeailabs-ai/Product_Mart/releases/download/v1.0.0-beta.6/app-release.apk';
+  'https://github.com/dataforgeailabs-ai/Product_Mart/releases/download/v1.0.0/app-release.apk';
 
-export const APK_VERSION = 'v1.0.0 Beta 6';
-export const APK_SIZE = '52.0 MB';
-export const APK_RELEASE_DATE = 'December 2026';
+export const APK_VERSION = 'v1.0.0';
+export const APK_SIZE = '19.46 MiB';
+export const APK_RELEASE_DATE = 'December 28, 2026';
 
 export const GITHUB_REPO_URL =
   'https://github.com/dataforgeailabs-ai/Product_Mart';
