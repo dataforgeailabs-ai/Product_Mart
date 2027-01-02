@@ -9,9 +9,14 @@ import '../models/food_item.dart';
 import 'authenticated_http_client.dart';
 
 class FoodService {
+  FoodService({AuthenticatedHttpClient? client})
+    : _client = client ?? AuthenticatedHttpClient.instance;
+
+  final AuthenticatedHttpClient _client;
+
   Map<String, String> _headers({bool json = false}) => {
-        if (json) 'Content-Type': 'application/json',
-      };
+    if (json) 'Content-Type': 'application/json',
+  };
 
   dynamic _decode(http.Response response) {
     if (response.body.isEmpty) return null;
@@ -50,7 +55,7 @@ class FoodService {
   }
 
   Future<List<FoodItem>> getFoodItems() async {
-    final response = await AuthenticatedHttpClient.instance.get(
+    final response = await _client.get(
       Uri.parse(ApiConfig.foodManagementItems),
       headers: _headers(),
     );
@@ -74,7 +79,7 @@ class FoodService {
   }
 
   Future<FoodItem> getFoodItem(int id) async {
-    final response = await AuthenticatedHttpClient.instance.get(
+    final response = await _client.get(
       Uri.parse('${ApiConfig.foodManagementItems}$id/'),
       headers: _headers(),
     );
@@ -90,7 +95,7 @@ class FoodService {
   }
 
   Future<List<FoodCategory>> getManagedFoodCategories() async {
-    final response = await AuthenticatedHttpClient.instance.get(
+    final response = await _client.get(
       Uri.parse(ApiConfig.foodCategories),
       headers: _headers(),
     );
@@ -109,7 +114,7 @@ class FoodService {
   }
 
   Future<FoodCategory> getFoodCategory(int id) async {
-    final response = await AuthenticatedHttpClient.instance.get(
+    final response = await _client.get(
       Uri.parse('${ApiConfig.foodCategories}$id/'),
       headers: _headers(),
     );
@@ -141,12 +146,16 @@ class FoodService {
   );
 
   Future<FoodCategory> setFoodCategoryActive(int id, bool active) async {
-    final response = await AuthenticatedHttpClient.instance.post(
-      Uri.parse('${ApiConfig.foodCategories}$id/${active ? 'activate' : 'deactivate'}/'),
+    final response = await _client.post(
+      Uri.parse(
+        '${ApiConfig.foodCategories}$id/${active ? 'activate' : 'deactivate'}/',
+      ),
       headers: _headers(),
     );
     _check(response);
-    return FoodCategory.fromJson(Map<String, dynamic>.from(_decode(response) as Map));
+    return FoodCategory.fromJson(
+      Map<String, dynamic>.from(_decode(response) as Map),
+    );
   }
 
   Future<FoodCategory> _saveCategory({
@@ -157,12 +166,13 @@ class FoodService {
   }) async => FoodCategory.fromJson(
     Map<String, dynamic>.from(
       await _write(
-        uri: uri,
-        method: method,
-        fields: fields,
-        image: image,
-        encodeNullMultipartFieldsAsEmpty: true,
-      ) as Map,
+            uri: uri,
+            method: method,
+            fields: fields,
+            image: image,
+            encodeNullMultipartFieldsAsEmpty: true,
+          )
+          as Map,
     ),
   );
 
@@ -194,12 +204,8 @@ class FoodService {
     File? image,
   }) async => FoodItem.fromJson(
     Map<String, dynamic>.from(
-      await _write(
-        uri: uri,
-        method: method,
-        fields: fields,
-        image: image,
-      ) as Map,
+      await _write(uri: uri, method: method, fields: fields, image: image)
+          as Map,
     ),
   );
 
@@ -214,7 +220,7 @@ class FoodService {
       final request = http.Request(method, uri)
         ..headers.addAll(_headers(json: true))
         ..body = jsonEncode(fields);
-      final streamed = await AuthenticatedHttpClient.instance.send(request);
+      final streamed = await _client.send(request);
       final response = await http.Response.fromStream(streamed);
       _check(response);
       return _decode(response);
@@ -228,14 +234,14 @@ class FoodService {
       }
     });
     request.files.add(await http.MultipartFile.fromPath('image', image.path));
-    final streamed = await AuthenticatedHttpClient.instance.send(request);
+    final streamed = await _client.send(request);
     final response = await http.Response.fromStream(streamed);
     _check(response);
     return _decode(response);
   }
 
   Future<FoodItem> setAvailability(int id, bool isAvailable) async {
-    final response = await AuthenticatedHttpClient.instance.patch(
+    final response = await _client.patch(
       Uri.parse('${ApiConfig.foodItems}$id/'),
       headers: _headers(json: true),
       body: jsonEncode({'is_available': isAvailable}),
@@ -246,8 +252,20 @@ class FoodService {
     );
   }
 
+  Future<FoodItem> setActive(int id, bool isActive) async {
+    final response = await _client.patch(
+      Uri.parse('${ApiConfig.foodItems}$id/'),
+      headers: _headers(json: true),
+      body: jsonEncode({'is_active': isActive}),
+    );
+    _check(response);
+    return FoodItem.fromJson(
+      Map<String, dynamic>.from(_decode(response) as Map),
+    );
+  }
+
   Future<void> deactivateFoodItem(int id) async {
-    final response = await AuthenticatedHttpClient.instance.delete(
+    final response = await _client.delete(
       Uri.parse('${ApiConfig.foodItems}$id/'),
       headers: _headers(),
     );

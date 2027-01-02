@@ -87,6 +87,7 @@ class FoodItemViewSet(viewsets.ModelViewSet):
                 user.role == User.Role.HOTEL
                 and user.hotel_id
                 and user.hotel.hotel_type == Hotel.HotelType.FOOD_PARTNER
+                and user.hotel.status == Hotel.Status.ACTIVE
             ):
                 return queryset.filter(hotel_id=user.hotel_id)
             return queryset.none()
@@ -144,6 +145,7 @@ class FoodItemManagementViewSet(viewsets.ReadOnlyModelViewSet):
             user.role == User.Role.HOTEL
             and user.hotel_id
             and user.hotel.hotel_type == Hotel.HotelType.FOOD_PARTNER
+            and user.hotel.status == Hotel.Status.ACTIVE
         ):
             return queryset.filter(hotel_id=user.hotel_id)
 

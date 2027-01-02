@@ -186,6 +186,83 @@ class FoodAuthorizationTests(APITestCase):
         self.own_food.refresh_from_db()
         self.assertFalse(self.own_food.is_active)
 
+    def test_authorized_roles_can_activate_food_with_patch(self):
+        inactive = self._food(self.partner_hotel, "Inactive Activation Target")
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        endpoint = reverse("food-item-detail", args=[inactive.pk])
+
+        for user in (self.admin, self.superadmin):
+            self.client.force_authenticate(user)
+            response = self.client.patch(
+                endpoint, {"is_active": True}, format="json"
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.data["is_active"])
+            inactive.refresh_from_db()
+            self.assertTrue(inactive.is_active)
+            inactive.is_active = False
+            inactive.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(self.partner)
+        response = self.client.patch(
+            endpoint, {"is_active": True}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_active"])
+        inactive.refresh_from_db()
+        self.assertTrue(inactive.is_active)
+
+        self.client.force_authenticate(self.partner)
+        other_endpoint = reverse("food-item-detail", args=[self.other_food.pk])
+        self.assertEqual(
+            self.client.patch(
+                other_endpoint, {"is_active": True}, format="json"
+            ).status_code,
+            404,
+        )
+
+    def test_blocked_food_partner_cannot_manage_or_activate_food(self):
+        inactive = self._food(self.partner_hotel, "Blocked Hotel Item")
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        self.partner_hotel.status = Hotel.Status.BLOCKED
+        self.partner_hotel.save(update_fields=["status"])
+        self.client.force_authenticate(self.partner)
+
+        self.assertEqual(
+            self.client.get(reverse("food-management-item-list")).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                reverse("food-item-detail", args=[inactive.pk]),
+                {"is_active": True},
+                format="json",
+            ).status_code,
+            403,
+        )
+        inactive.refresh_from_db()
+        self.assertFalse(inactive.is_active)
+
+    def test_admin_cannot_activate_food_for_blocked_hotel(self):
+        inactive = self._food(self.partner_hotel, "Blocked Hotel Item")
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        self.partner_hotel.status = Hotel.Status.BLOCKED
+        self.partner_hotel.save(update_fields=["status"])
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            reverse("food-item-detail", args=[inactive.pk]),
+            {"is_active": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        inactive.refresh_from_db()
+        self.assertFalse(inactive.is_active)
+
     def test_customer_and_delivery_cannot_manage_food(self):
         for user in (self.customer, self.delivery):
             self.client.force_authenticate(user)

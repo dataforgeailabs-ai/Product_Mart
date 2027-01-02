@@ -9,8 +9,9 @@ import 'food_category_management_screen.dart';
 
 class RestaurantFoodManagementScreen extends StatefulWidget {
   final int? hotelId;
+  final FoodService? service;
 
-  const RestaurantFoodManagementScreen({super.key, this.hotelId});
+  const RestaurantFoodManagementScreen({super.key, this.hotelId, this.service});
 
   @override
   State<RestaurantFoodManagementScreen> createState() =>
@@ -19,8 +20,9 @@ class RestaurantFoodManagementScreen extends StatefulWidget {
 
 class _RestaurantFoodManagementScreenState
     extends State<RestaurantFoodManagementScreen> {
-  final FoodService _service = FoodService();
+  late final FoodService _service = widget.service ?? FoodService();
   List<FoodItem> _items = [];
+  final Set<int> _activatingIds = {};
   bool _isLoading = true;
   String? _error;
 
@@ -76,7 +78,9 @@ class _RestaurantFoodManagementScreenState
       if (!mounted) return;
       setState(() {
         _items = allItems
-            .where((item) => widget.hotelId == null || item.hotel == widget.hotelId)
+            .where(
+              (item) => widget.hotelId == null || item.hotel == widget.hotelId,
+            )
             .toList();
         _isLoading = false;
       });
@@ -184,6 +188,36 @@ class _RestaurantFoodManagementScreenState
     }
   }
 
+  Future<void> _activate(FoodItem item) async {
+    if (_activatingIds.contains(item.id)) return;
+    setState(() => _activatingIds.add(item.id));
+    try {
+      final updated = await _service.setActive(item.id, true);
+      if (!mounted) return;
+      setState(() {
+        _items = _items
+            .map((current) => current.id == item.id ? updated : current)
+            .toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Food activated successfully.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to activate food: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _activatingIds.remove(item.id));
+    }
+  }
+
   Widget _buildItemCard(FoodItem item) {
     final image = item.image;
     return Card(
@@ -257,9 +291,10 @@ class _RestaurantFoodManagementScreenState
                   onSelected: (action) {
                     if (action == 'edit') _openForm(item: item);
                     if (action == 'deactivate') _deactivate(item);
+                    if (action == 'activate') _activate(item);
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
                       value: 'edit',
                       child: Row(
                         children: [
@@ -269,16 +304,44 @@ class _RestaurantFoodManagementScreenState
                         ],
                       ),
                     ),
-                    PopupMenuItem(
-                      value: 'deactivate',
-                      child: Row(
-                        children: [
-                          Icon(Icons.block_outlined, color: Colors.red),
-                          SizedBox(width: 8),
-                          Text('Deactivate'),
-                        ],
+                    if (item.isActive)
+                      const PopupMenuItem(
+                        value: 'deactivate',
+                        child: Row(
+                          children: [
+                            Icon(Icons.block_outlined, color: Colors.red),
+                            SizedBox(width: 8),
+                            Text('Deactivate'),
+                          ],
+                        ),
+                      )
+                    else
+                      PopupMenuItem(
+                        value: 'activate',
+                        enabled: !_activatingIds.contains(item.id),
+                        child: Row(
+                          children: [
+                            if (_activatingIds.contains(item.id))
+                              const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            else
+                              const Icon(
+                                Icons.check_circle_outline,
+                                color: Colors.green,
+                              ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _activatingIds.contains(item.id)
+                                  ? 'Activating...'
+                                  : 'Activate',
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],

@@ -174,3 +174,10 @@ class FoodItemSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+    def validate_is_active(self, value):
+        if value and self.instance and self.instance.hotel.status != "ACTIVE":
+            raise serializers.ValidationError(
+                "Cannot activate food for an inactive hotel."
+            )
+        return value
